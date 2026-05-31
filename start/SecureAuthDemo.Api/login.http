@@ -1,0 +1,119 @@
+### Base URL variable
+@baseUrl = http://localhost:50602
+@contentType = application/json
+
+### ── Health Check ────────────────────────────────────────────────
+# Verify the API is running
+GET {{baseUrl}}/
+Accept: {{contentType}}
+
+
+### ── Register a new user ─────────────────────────────────────────
+# FLAW: No email format validation, no password-strength enforcement
+POST {{baseUrl}}/api/auth/register
+Content-Type: {{contentType}}
+
+{
+  "email": "alice@example.com",
+  "password": "password"
+}
+
+
+### ── Secure Login ────────────────────────────────────────────────
+# FLAW: Distinct error messages leak whether the account exists
+# ("User does not exist" vs "Invalid password")
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "alice@example.com",
+  "password": "password"
+}
+
+
+### ── Secure Login – wrong password (reveals "Invalid password") ──
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "alice@example.com",
+  "password": "wrongpassword"
+}
+
+
+### ── Secure Login – unknown user (reveals "User does not exist") ─
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "ghost@example.com",
+  "password": "password"
+}
+
+
+### ── Get My Orders (authenticated) ─────────────────────────────
+# Replace <token> with the access_token value from a login response
+# FLAW: ValidateLifetime = false means expired tokens are accepted
+@authToken = YOUR_ACCESS_TOKEN_HERE
+
+GET {{baseUrl}}/api/orders
+Authorization: Bearer {{authToken}}
+Accept: {{contentType}}
+
+
+### ── Get a Single Order (authenticated, IDOR check) ─────────────
+# FLAW to test: change the id to another user's order ID —
+# the per-user WHERE clause should prevent access (correct behaviour),
+# but the endpoint is a good IDOR demo target
+GET {{baseUrl}}/api/orders/1
+Authorization: Bearer {{authToken}}
+Accept: {{contentType}}
+
+
+### ── Admin: All Orders (requires Admin role) ────────────────────
+# Use the access_token from the seeded admin account login below
+@adminToken = YOUR_ADMIN_TOKEN_HERE
+
+GET {{baseUrl}}/api/admin/orders
+Authorization: Bearer {{adminToken}}
+Accept: {{contentType}}
+
+
+### ── Admin Login (seeded account) ──────────────────────────────
+# Credentials come from IdentitySeeder.cs (admin@example.com / Admin123!)
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "admin@example.com",
+  "password": "Admin123!"
+}
+
+
+### ── Insecure Login – standard user (teaching demo) ─────────────
+# FLAWS demonstrated:
+#   • Plaintext credential comparison (no hashing)
+#   • Hardcoded credentials in source code
+#   • Fabricated IdentityUser bypasses the Identity store
+#   • Token issued without account existing in the database
+POST {{baseUrl}}/api/auth/insecure-login
+Content-Type: {{contentType}}
+
+{
+  "email": "insecure.user@example.com",
+  "password": "password123"
+}
+
+
+### ── Insecure Login – Admin-role user (teaching point) ──────────
+# test@example.com has the "Admin" role in InsecureAuthStore but NO
+# corresponding record in the Identity database — demonstrates that
+# a fabricated IdentityUser can be granted elevated roles outside
+# the normal Identity permission system.
+POST {{baseUrl}}/api/auth/insecure-login
+Content-Type: {{contentType}}
+
+{
+  "email": "test@example.com",
+  "password": "test"
+}
